@@ -1,0 +1,103 @@
+# ============================================================
+# 04_create_indexer.http
+# インデクサー作成 (SharePoint → スキルセット → インデックス)
+#
+# 【重要パラメーター説明】
+#
+# allowSkillsetToReadFileData: true
+#   - インデクサーがダウンロードした元ファイルデータを
+#     スキルセットで参照可能にする (/document/file_data パス)
+#   - Content Understanding スキルが DOCX ファイルを
+#     直接解析するために必須
+#
+# indexedFileNameExtensions: ".docx"
+#   - Word 文書 (.docx) のみを対象とする
+#   - 他の形式も対象にする場合は ".docx,.pdf" のように追加
+#
+# dataToExtract: "contentAndMetadata"
+#   - テキストコンテンツとメタデータの両方を抽出
+#
+# schedule.interval: "PT2H"
+#   - 2時間ごとに増分インデックス更新 (ISO 8601 形式)
+#   - 初回実行後は変更・追加・削除されたドキュメントのみ処理
+#
+# fieldMappings
+#   - metadata_spo_site_library_item_id を parent_id にマッピング
+#     (インデックス投影の親キーとして使用)
+#
+# 【アプリケーション権限の場合】
+#   インデクサー作成後、すぐに実行が開始されます
+#   デバイスコードによる追加認証は不要です
+#
+# 【委任権限の場合】
+#   - インデクサー作成後に GET /indexers/<name>/status を呼び出し
+#   - レスポンスの errorMessage からデバイスコードを取得
+#   - https://microsoft.com/devicelogin でログイン認証が必要
+# ============================================================
+
+### インデクサー作成
+# @name createIndexer
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "name": "{{INDEXER_NAME}}",
+    "description": "SharePoint 研修資料 Word 文書のインデックス作成 (Content Understanding)",
+    "dataSourceName": "{{DATASOURCE_NAME}}",
+    "targetIndexName": "{{INDEX_NAME}}",
+    "skillsetName": "{{SKILLSET_NAME}}",
+    "schedule": {
+        "interval": "PT2H",
+        "startTime": "2025-01-01T00:00:00Z"
+    },
+    "parameters": {
+        "batchSize": 10,
+        "maxFailedItems": 5,
+        "maxFailedItemsPerBatch": 3,
+        "configuration": {
+            "indexedFileNameExtensions": ".docx",
+            "excludedFileNameExtensions": ".png,.jpg,.jpeg,.gif,.bmp,.mp4,.mov,.avi",
+            "dataToExtract": "contentAndMetadata",
+            "allowSkillsetToReadFileData": true,
+            "failOnUnsupportedContentType": false,
+            "failOnUnprocessableDocument": false
+        }
+    },
+    "fieldMappings": [
+        {
+            "sourceFieldName": "metadata_spo_site_library_item_id",
+            "targetFieldName": "parent_id",
+            "mappingFunction": {
+                "name": "base64Encode"
+            }
+        },
+        {
+            "sourceFieldName": "metadata_spo_item_name",
+            "targetFieldName": "title"
+        },
+        {
+            "sourceFieldName": "metadata_spo_item_path",
+            "targetFieldName": "source_path"
+        }
+    ],
+    "outputFieldMappings": []
+}
+
+### インデクサー一覧確認
+# @name listIndexers
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデクサー詳細確認
+# @name getIndexer
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers/{{INDEXER_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデクサー削除 (必要な場合)
+# @name deleteIndexer
+DELETE https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers/{{INDEXER_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}

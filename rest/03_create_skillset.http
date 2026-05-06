@@ -1,0 +1,202 @@
+# ============================================================
+# 03_create_skillset.http
+# スキルセット作成 (Content Understanding + 埋め込みベクトル生成)
+#
+# 【スキルセット構成】
+#
+# [1] ContentUnderstandingSkill (#Microsoft.Skills.Util.ContentUnderstandingSkill)
+#     - Word 文書 (.docx) 内のテキスト・表・図を解析
+#     - 表は Markdown 形式のまま保持 (LLM が理解しやすい形式)
+#     - ページを跨ぐ表も1ユニットとして抽出
+#     - 図のキャプション・説明も含めてテキスト化
+#     - 出力: text_sections (チャンク配列), normalized_images (画像配列)
+#
+# [2] AzureOpenAIEmbeddingSkill (#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill)
+#     - 各テキストチャンクに対してベクトル埋め込みを生成
+#     - コンテキスト: /document/text_sections/* (チャンク単位で実行)
+#     - FOUNDRY_ENDPOINT (直接エンドポイント) + マネージドID 認証
+#
+# [インデックス投影 (Index Projections)]
+#     - text_sections の各チャンクを独立したインデックスドキュメントに投影
+#     - parent_id で元ドキュメントへの参照を維持
+#     - Foundry IQ ナレッジソースのチャンク検索に対応
+#
+# 【注意事項】
+# - cognitiveServices には Microsoft Foundry リソース (API kind: AIServices) を使用
+#   Content Understanding スキルは他のビルトインスキルと異なり、
+#   課金だけでなく「処理」にも Foundry リソースを使用するため必須
+# - @odata.type: #Microsoft.Azure.Search.AIServicesByIdentity (マネージドID/Keyless 方式)
+#   Foundry リソースの直接 API キーが利用不可の環境向け (プレビュー機能)
+#   【前提】AI Search サービスのマネージドID に Foundry リソースの
+#   「Cognitive Services User」ロールを RBAC で付与すること
+# - APIM 経由のサブスクリプションキーは cognitiveServices には使用不可
+#   (subdomainUrl は services.ai.azure.com / cognitiveservices.azure.com のみサポート)
+# - Content Understanding スキルは1日20件の無償枠がないため、
+#   すべての処理が Content Understanding の料金体系で課金されます
+# - FOUNDRY_ENDPOINT の形式: https://<resource-name>.services.ai.azure.com
+# ============================================================
+
+### スキルセット作成
+# @name createSkillset
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/skillsets?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "name": "{{SKILLSET_NAME}}",
+    "description": "SharePoint Word 文書の Content Understanding による表・図理解 + ベクトル埋め込み生成",
+    "cognitiveServices": {
+        "@odata.type": "#Microsoft.Azure.Search.AIServicesByIdentity",
+        "description": "Microsoft Foundry リソース (Content Understanding 課金・処理用、マネージドID認証)",
+        "subdomainUrl": "{{AI_SERVICES_ENDPOINT}}",
+        "identity": null
+    },
+    "skills": [
+        {
+            "@odata.type": "#Microsoft.Skills.Util.ContentUnderstandingSkill",
+            "name": "content-understanding-skill",
+            "description": "Word 文書内のテキスト・表・図を Markdown 形式で抽出し意味的チャンクに分割",
+            "context": "/document",
+            "extractionOptions": [
+                "images",
+                "locationMetadata"
+            ],
+            "chunkingProperties": {
+                "unit": "characters",
+                "maximumLength": 2000,
+                "overlapLength": 200
+            },
+            "inputs": [
+                {
+                    "name": "file_data",
+                    "source": "/document/file_data"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "text_sections",
+                    "targetName": "text_sections"
+                },
+                {
+                    "name": "normalized_images",
+                    "targetName": "normalized_images"
+                }
+            ]
+        },
+        {
+            "@odata.type": "#Microsoft.Skills.Text.AzureOpenAIEmbeddingSkill",
+            "name": "chunk-embedding-skill",
+            "description": "各テキストチャンクのベクトル埋め込みを生成 (ハイブリッド検索対応)",
+            "context": "/document/text_sections/*",
+            "resourceUri": "{{FOUNDRY_ENDPOINT}}",
+            "deploymentId": "{{EMBEDDING_DEPLOYMENT}}",
+            "modelName": "text-embedding-3-small",
+            "dimensions": {{EMBEDDING_DIMENSIONS}},
+            "authIdentity": null,
+            "inputs": [
+                {
+                    "name": "text",
+                    "source": "/document/text_sections/*/content"
+                }
+            ],
+            "outputs": [
+                {
+                    "name": "embedding",
+                    "targetName": "embedding"
+                }
+            ]
+        }
+    ],
+    "indexProjections": {
+        "selectors": [
+            {
+                "targetIndexName": "{{INDEX_NAME}}",
+                "parentKeyFieldName": "parent_id",
+                "sourceContext": "/document/text_sections/*",
+                "mappings": [
+                    {
+                        "name": "chunk",
+                        "source": "/document/text_sections/*/content",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "chunk_vector",
+                        "source": "/document/text_sections/*/embedding",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "page_number_from",
+                        "source": "/document/text_sections/*/locationMetadata/pageNumberFrom",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "page_number_to",
+                        "source": "/document/text_sections/*/locationMetadata/pageNumberTo",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "title",
+                        "source": "/document/metadata_spo_item_name",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "source_path",
+                        "source": "/document/metadata_spo_item_path",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "metadata_spo_item_name",
+                        "source": "/document/metadata_spo_item_name",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "metadata_spo_item_last_modified",
+                        "source": "/document/metadata_spo_item_last_modified",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "metadata_spo_item_path",
+                        "source": "/document/metadata_spo_item_path",
+                        "sourceContext": null,
+                        "inputs": []
+                    },
+                    {
+                        "name": "metadata_spo_item_content_type",
+                        "source": "/document/metadata_spo_item_content_type",
+                        "sourceContext": null,
+                        "inputs": []
+                    }
+                ]
+            }
+        ],
+        "parameters": {
+            "projectionMode": "skipIndexingParentDocuments"
+        }
+    }
+}
+
+### スキルセット一覧確認
+# @name listSkillsets
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/skillsets?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### スキルセット詳細確認
+# @name getSkillset
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/skillsets/{{SKILLSET_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### スキルセット削除 (必要な場合)
+# @name deleteSkillset
+DELETE https://{{SEARCH_SERVICE_NAME}}.search.windows.net/skillsets/{{SKILLSET_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}

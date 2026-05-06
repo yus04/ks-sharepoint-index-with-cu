@@ -1,0 +1,107 @@
+# ============================================================
+# 05_run_and_check.http
+# インデクサー実行・ステータス確認・検索テスト
+# ============================================================
+
+### インデクサーのステータス確認 (実行中の状況を確認)
+# @name getIndexerStatus
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers/{{INDEXER_NAME}}/status?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデクサーを手動実行 (再実行・強制更新)
+# @name runIndexer
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers/{{INDEXER_NAME}}/run?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデクサーをリセット (全ドキュメントを再インデックス)
+# @name resetIndexer
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexers/{{INDEXER_NAME}}/reset?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### ドキュメント数確認
+# @name countDocuments
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/docs/$count?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### 全文検索テスト: キーワード検索
+# @name keywordSearch
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/docs/search?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "search": "安全教育 機械設備",
+    "queryType": "semantic",
+    "semanticConfiguration": "semantic-config",
+    "select": "chunk_id,title,chunk,page_number_from,page_number_to,source_path",
+    "top": 5,
+    "captions": "extractive",
+    "answers": "extractive|count-3"
+}
+
+### ベクトル検索テスト (埋め込みモデルでクエリをベクトル化)
+# @name vectorSearch
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/docs/search?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "vectorQueries": [
+        {
+            "kind": "text",
+            "text": "新人研修の内容と安全教育について教えてください",
+            "fields": "chunk_vector",
+            "k": 5
+        }
+    ],
+    "select": "chunk_id,title,chunk,page_number_from,page_number_to,source_path",
+    "top": 5
+}
+
+### ハイブリッド検索テスト (キーワード + ベクトル + セマンティック)
+# @name hybridSearch
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/docs/search?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "search": "品質管理 研修カリキュラム",
+    "queryType": "semantic",
+    "semanticConfiguration": "semantic-config",
+    "vectorQueries": [
+        {
+            "kind": "text",
+            "text": "品質管理 研修カリキュラム",
+            "fields": "chunk_vector",
+            "k": 5
+        }
+    ],
+    "select": "chunk_id,title,chunk,page_number_from,page_number_to,source_path",
+    "top": 5,
+    "captions": "extractive",
+    "answers": "extractive|count-3"
+}
+
+### ドキュメントフィルター検索 (特定ファイルのみ)
+# @name filteredSearch
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/docs/search?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "search": "*",
+    "filter": "metadata_spo_item_name eq '新人研修資料.docx'",
+    "select": "chunk_id,title,chunk,page_number_from,page_number_to",
+    "orderby": "page_number_from asc",
+    "top": 20
+}
+
+### インデックス統計情報確認
+# @name getIndexStats
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}/stats?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}

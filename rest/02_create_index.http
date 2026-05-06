@@ -1,0 +1,247 @@
+# ============================================================
+# 02_create_index.http
+# Azure AI Search インデックス作成
+#
+# 【設計方針】
+# - Content Understanding スキルが出力する text_sections を
+#   チャンク単位で1ドキュメントとして格納 (Index Projections 使用)
+# - ベクトル検索 + セマンティック検索 + キーワード検索のハイブリッド対応
+# - Foundry IQ ナレッジソースとして利用可能な構成
+#
+# 【フィールド説明】
+# chunk_id                  : チャンクの一意キー (自動生成)
+# parent_id                 : 元ドキュメントのキー (親ドキュメント参照用)
+# title                     : ドキュメント名
+# source_path               : SharePoint 上のパス
+# chunk                     : テキストチャンク (表・図を含む Markdown 形式)
+# chunk_vector              : テキストチャンクの埋め込みベクトル
+# page_number_from          : チャンクの開始ページ番号
+# page_number_to            : チャンクの終了ページ番号
+# metadata_spo_item_name    : SharePoint アイテム名
+# metadata_spo_item_last_modified : 最終更新日時
+# metadata_spo_item_path    : SharePoint アイテムパス
+# metadata_spo_item_content_type : コンテンツタイプ
+# ============================================================
+
+### インデックス作成
+# @name createIndex
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "name": "{{INDEX_NAME}}",
+    "fields": [
+        {
+            "name": "chunk_id",
+            "type": "Edm.String",
+            "key": true,
+            "searchable": true,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true,
+            "analyzer": "keyword"
+        },
+        {
+            "name": "parent_id",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "title",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": true,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true,
+            "analyzer": "ja.microsoft"
+        },
+        {
+            "name": "source_path",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "chunk",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": true,
+            "filterable": false,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true,
+            "analyzer": "ja.microsoft"
+        },
+        {
+            "name": "chunk_vector",
+            "type": "Collection(Edm.Single)",
+            "searchable": true,
+            "filterable": false,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": false,
+            "stored": true,
+            "dimensions": {{EMBEDDING_DIMENSIONS}},
+            "vectorSearchProfile": "vector-profile"
+        },
+        {
+            "name": "page_number_from",
+            "type": "Edm.Int32",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": true,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "page_number_to",
+            "type": "Edm.Int32",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "metadata_spo_item_name",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": true,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true,
+            "analyzer": "ja.microsoft"
+        },
+        {
+            "name": "metadata_spo_item_last_modified",
+            "type": "Edm.DateTimeOffset",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": true,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "metadata_spo_item_path",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": false,
+            "facetable": false,
+            "retrievable": true,
+            "stored": true
+        },
+        {
+            "name": "metadata_spo_item_content_type",
+            "type": "Edm.String",
+            "key": false,
+            "searchable": false,
+            "filterable": true,
+            "sortable": false,
+            "facetable": true,
+            "retrievable": true,
+            "stored": true
+        }
+    ],
+    "vectorSearch": {
+        "algorithms": [
+            {
+                "name": "hnsw-config",
+                "kind": "hnsw",
+                "hnswParameters": {
+                    "m": 4,
+                    "efConstruction": 400,
+                    "efSearch": 500,
+                    "metric": "cosine"
+                }
+            }
+        ],
+        "profiles": [
+            {
+                "name": "vector-profile",
+                "algorithm": "hnsw-config",
+                "vectorizer": "aoai-vectorizer"
+            }
+        ],
+        "vectorizers": [
+            {
+                "name": "aoai-vectorizer",
+                "kind": "azureOpenAI",
+                "azureOpenAIParameters": {
+                    "resourceUri": "{{FOUNDRY_ENDPOINT}}",
+                    "deploymentId": "{{EMBEDDING_DEPLOYMENT}}",
+                    "modelName": "text-embedding-3-small",
+                    "authIdentity": null
+                }
+            }
+        ]
+    },
+    "semantic": {
+        "defaultConfiguration": "semantic-config",
+        "configurations": [
+            {
+                "name": "semantic-config",
+                "prioritizedFields": {
+                    "titleField": {
+                        "fieldName": "title"
+                    },
+                    "prioritizedContentFields": [
+                        {
+                            "fieldName": "chunk"
+                        }
+                    ],
+                    "prioritizedKeywordsFields": [
+                        {
+                            "fieldName": "metadata_spo_item_name"
+                        }
+                    ]
+                }
+            }
+        ]
+    }
+}
+
+### インデックス一覧確認
+# @name listIndexes
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデックス詳細確認
+# @name getIndex
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### インデックス削除 (必要な場合)
+# @name deleteIndex
+DELETE https://{{SEARCH_SERVICE_NAME}}.search.windows.net/indexes/{{INDEX_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}

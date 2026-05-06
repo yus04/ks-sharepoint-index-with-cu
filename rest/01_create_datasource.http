@@ -1,0 +1,47 @@
+# ============================================================
+# 01_create_datasource.http
+# SharePoint Online データソース作成
+#
+# 【前提】
+# - Microsoft Entra アプリ登録済み (アプリケーション権限推奨)
+# - API 権限: Files.Read.All / Sites.Read.All を付与し管理者同意済み
+# - 接続文字列形式 (アプリケーション権限 + クライアントシークレット):
+#   SharePointOnlineEndpoint=<url>;ApplicationId=<app-id>;
+#   ApplicationSecret=<secret>;TenantId=<tenant-id>
+# ============================================================
+
+### データソース作成
+# @name createDatasource
+POST https://{{SEARCH_SERVICE_NAME}}.search.windows.net/datasources?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+{
+    "name": "{{DATASOURCE_NAME}}",
+    "type": "sharepoint",
+    "credentials": {
+        "connectionString": "SharePointOnlineEndpoint={{SHAREPOINT_SITE_URL}};ApplicationId={{ENTRA_APP_ID}};ApplicationSecret={{ENTRA_APP_SECRET}};TenantId={{SHAREPOINT_TENANT_ID}}"
+    },
+    "container": {
+        "name": "{{SHAREPOINT_LIBRARY}}",
+        "query": null
+    }
+}
+
+### データソース一覧確認
+# @name listDatasources
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/datasources?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### データソース詳細確認
+# @name getDatasource
+GET https://{{SEARCH_SERVICE_NAME}}.search.windows.net/datasources/{{DATASOURCE_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}
+
+### データソース削除 (必要な場合)
+# @name deleteDatasource
+DELETE https://{{SEARCH_SERVICE_NAME}}.search.windows.net/datasources/{{DATASOURCE_NAME}}?api-version={{API_VERSION}}
+Content-Type: application/json
+api-key: {{SEARCH_API_KEY}}

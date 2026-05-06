@@ -1,0 +1,26 @@
+{
+  "rest-client.environmentVariables": {
+    "development": {
+      "SEARCH_SERVICE_NAME": "your-search-service-name",
+      "SEARCH_API_KEY": "your-search-admin-api-key",
+      "API_VERSION": "2025-11-01-preview",
+
+      "EMBEDDING_DEPLOYMENT": "text-embedding-3-small",
+      "EMBEDDING_DIMENSIONS": "1536",
+
+      "FOUNDRY_ENDPOINT": "https://your-foundry-resource-name.services.ai.azure.com",
+      "AI_SERVICES_ENDPOINT": "https://your-ai-services-resource.services.ai.azure.com",
+      
+      "SHAREPOINT_SITE_URL": "https://yourcompany.sharepoint.com/sites/YourSite",
+      "SHAREPOINT_TENANT_ID": "your-azure-ad-tenant-id",
+      "ENTRA_APP_ID": "your-entra-app-registration-client-id",
+      "ENTRA_APP_SECRET": "your-entra-app-client-secret",
+      "SHAREPOINT_LIBRARY": "defaultSiteLibrary",
+
+      "DATASOURCE_NAME": "sp-docs-cu-datasource",
+      "INDEX_NAME": "sp-docs-cu-index",
+      "SKILLSET_NAME": "sp-docs-cu-skillset",
+      "INDEXER_NAME": "sp-docs-cu-indexer"
+    }
+  }
+}
